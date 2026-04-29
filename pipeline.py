@@ -1,15 +1,15 @@
-# imports:
-# !pip install faster-whisper transformers peft gtts
-
-# pipeline for handling transcription, translation, and TTS in a single flow
 import sys
 import json
+import os
+import tempfile
+from flask import Flask, request, jsonify, send_file
 from faster_whisper import WhisperModel
 from transformers import AutoModelForSeq2SeqLM, AutoTokenizer
 from peft import PeftModel
 from gtts import gTTS
 
-# Mapping from NLLB language codes to gTTS language codes for TTS synthesis.
+app = Flask(__name__)
+
 NLLB_TO_GTTS = {
     "eng_Latn": "en",
     "spa_Latn": "es",
@@ -17,15 +17,14 @@ NLLB_TO_GTTS = {
     "uzb_Latn": "uz",
 }
 
-# --- Loading Models Once ---
 print("Loading transcription model...", file=sys.stderr)
 whisper_model = WhisperModel("distil-large-v3", device="cpu", compute_type="int8")
-
 print("Loading translation model...", file=sys.stderr)
 tokenizer = AutoTokenizer.from_pretrained("facebook/nllb-200-distilled-600M")
 base_model = AutoModelForSeq2SeqLM.from_pretrained("facebook/nllb-200-distilled-600M")
 lora_model = PeftModel.from_pretrained(base_model, "rob-wav/nllb-multi-lora-adapter-v2")
 lora_model.eval()
+print("Pipeline ready", file=sys.stderr)
 
 def translate(text, source_lang, target_lang):
     inputs = tokenizer(text, return_tensors="pt", padding=True, truncation=True, max_length=512)
@@ -37,47 +36,41 @@ def translate(text, source_lang, target_lang):
     )
     return tokenizer.batch_decode(outputs, skip_special_tokens=True)[0]
 
-print("Pipeline ready", file=sys.stderr)
-sys.stderr.flush()
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"status": "ok"})
 
-# --- Request Loop ---
-for line in sys.stdin:
+@app.route("/translate", methods=["POST"])
+def translate_audio():
+    if "audio" not in request.files:
+        return jsonify({"error": "No audio file provided"}), 400
+
+    source_lang = request.form.get("source_lang", "eng_Latn")
+    target_lang = request.form.get("target_lang", "spa_Latn")
+
+    audio_file = request.files["audio"]
+    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tmp:
+        audio_file.save(tmp.name)
+        tmp_path = tmp.name
+
     try:
-        request = json.loads(line.strip())
-        audio_file = request["audio_file"]
-        source_lang = request["source_lang"]
-        target_lang = request["target_lang"]
-        output_file = request.get("output_file", "output.mp3")
-
-        # Transcribe
         segments, info = whisper_model.transcribe(
-            audio_file,
-            beam_size=5,
-            condition_on_previous_text=False
+            tmp_path, beam_size=5, condition_on_previous_text=False
         )
-        full_text = " ".join([segment.text.strip() for segment in segments])
-
-        # Translate
+        full_text = " ".join([s.text.strip() for s in segments])
         translated_text = translate(full_text, source_lang, target_lang)
-
-        # Synthesize
         gtts_lang = NLLB_TO_GTTS.get(target_lang, "en")
         tts = gTTS(text=translated_text, lang=gtts_lang)
-        tts.save(output_file)
-
-        response = {
-            "status": "ok",
-            "transcription": full_text,
-            "translation": translated_text,
-            "output_file": output_file,
-            "detected_lang": info.language,
-            "confidence": round(info.language_probability, 2)
-        }
-
+        out_path = tmp_path.replace(".wav", ".mp3")
+        tts.save(out_path)
+        return send_file(out_path, mimetype="audio/mpeg",
+                        as_attachment=True, download_name="translated.mp3",
+                        max_age=0)
     except Exception as e:
-        response = {
-            "status": "error",
-            "error": str(e)
-        }
+        return jsonify({"error": str(e)}), 500
+    finally:
+        os.unlink(tmp_path)
 
-    print(json.dumps(response), flush=True)
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    app.run(host="0.0.0.0", port=port)
