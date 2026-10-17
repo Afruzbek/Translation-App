@@ -6,7 +6,7 @@
 | **Email** | an874s@missouristate.edu |
 | **Class** | CSC 565 — Computer Networking |
 | **Date** | October 16, 2026 |
-| **Assignment** | TCP and UDP Application Programming (Unit Conversion Service) |
+| **Assignment** | TCP and UDP Application Programming |
 
 The service converts values between kilometers ↔ miles, kilograms ↔ pounds and
 Celsius ↔ Fahrenheit. A client (`Convert`) sends a request to a server; **all
