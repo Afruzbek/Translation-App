@@ -8,12 +8,19 @@
 | **Date** | October 16, 2026 |
 | **Assignment** | TCP and UDP Application Programming |
 
-The service converts values between kilometers ↔ miles, kilograms ↔ pounds and
-Celsius ↔ Fahrenheit. A client (`Convert`) sends a request to a server; **all
-validation and computation is done by the server**, the client only sends the
-request and prints the reply. There are two complete implementations: one over
-TCP and one over UDP. The UDP client implements timeouts with retransmission
-(the CSC 565 bonus item).
+This service provides a way to convert measurements between different units: kilometers to miles, kilograms to pounds, and Celsius to Fahrenheit. 
+
+Here are the steps to use it:
+
+1. **Client Request**: The client, called Convert, initiates the process by sending a request to the server, specifying what conversion is needed.
+  
+2. **Server Processing**: The server takes care of all the validation and computation required for the conversion. It ensures that the request is valid and performs the necessary calculations.
+
+3. **Client Response**: After processing the request, the server sends back the result, and the client prints this response for the user to see.
+
+For developers, there are two full implementations available:
+- **TCP Implementation**: This version uses the TCP protocol for stable connections.
+- **UDP Implementation**: This version uses UDP, and it includes features like timeouts and retransmission to handle any potential loss of data, which is particularly useful for more advanced handling.
 
 ```
 $ ./Convert localhost 100 km mi
